@@ -1,0 +1,10 @@
+blank_issues_enabled: false
+contact_links:
+  - name: PaperMC Discord
+    url: https://discord.gg/gzbAyrHjbh                                                                                                                                                                         
+    about: If you are having minor issues, come ask us on our Discord server!
+  - name: Exploit Report
+    url: https://report.creeperdiamonds.xyz/bettermc
+    about: |
+      If you have found a security vulnerability in BetterMC, please report it to us through our secure vulnerability disclosure platform.
+      We take all reports seriously and will work to address any issues as quickly as possible.

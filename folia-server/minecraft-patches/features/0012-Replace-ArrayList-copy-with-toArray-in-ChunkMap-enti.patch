@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Admin <creeperdiamonds@pop-os.local>
+Date: Sun, 26 Apr 2026 06:12:34 +0300
+Subject: [PATCH] Replace ArrayList copy with toArray in ChunkMap entity
+ tracker
+
+Use toArray() instead of new ArrayList<>() for safe iteration over
+seenBy set during player removal, avoiding ArrayList wrapper allocation.
+
+diff --git a/net/minecraft/server/level/ChunkMap.java b/net/minecraft/server/level/ChunkMap.java
+index 6292d9ae1e4b7b586f0806e01b86fc2092f1c153..c55a66cf264fe4d575c0db8a2d70962eee5c932d 100644
+--- a/net/minecraft/server/level/ChunkMap.java
++++ b/net/minecraft/server/level/ChunkMap.java
+@@ -1230,8 +1230,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+ 
+             if (lastChunkUpdate != currChunkUpdate || lastTrackedChunk != chunk) {
+                 // need to purge any players possible not in the chunk list
+-                for (final ServerPlayerConnection conn : new java.util.ArrayList<>(this.seenBy)) {
+-                    final ServerPlayer player = conn.getPlayer();
++                for (final Object conn : this.seenBy.toArray()) { // BetterMC - avoid ArrayList copy
++                    final ServerPlayer player = ((ServerPlayerConnection) conn).getPlayer();
+                     if (!players.contains(player)) {
+                         this.removePlayer(player);
+                     }
+@@ -1253,8 +1253,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+                 return;
+             }
+ 
+-            for (final ServerPlayerConnection conn : new java.util.ArrayList<>(this.seenBy)) {
+-                ServerPlayer player = conn.getPlayer();
++            for (final Object conn : this.seenBy.toArray()) { // BetterMC - avoid ArrayList copy
++                ServerPlayer player = ((ServerPlayerConnection) conn).getPlayer();
+                 if (!ca.spottedleaf.moonrise.common.util.TickThread.isTickThreadFor(player)) {
+                     this.removePlayer(player);
+                 }
+@@ -1268,8 +1268,8 @@ public class ChunkMap extends SimpleRegionStorage implements ChunkHolder.PlayerP
+             if (this.seenBy.isEmpty()) {
+                 return;
+             }
+-            for (final ServerPlayerConnection conn : new java.util.ArrayList<>(this.seenBy)) {
+-                ServerPlayer player = conn.getPlayer();
++            for (final Object conn : this.seenBy.toArray()) { // BetterMC - avoid ArrayList copy
++                ServerPlayer player = ((ServerPlayerConnection) conn).getPlayer();
+                 this.removePlayer(player);
+             }
+         }

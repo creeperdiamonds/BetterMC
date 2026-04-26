@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Admin <creeperdiamonds@pop-os.local>
+Date: Sun, 26 Apr 2026 06:09:01 +0300
+Subject: [PATCH] Reduce collision allocations with pre-sized ArrayLists
+
+Pre-size ArrayList instances in Entity.collide() to capacity 4 instead of
+default 10, reducing wasted memory per collision check.
+
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index df09c30d6ebb24f0716df76066b7af0408d4d52d..ecee9a5f23f96ed89559b908ae73a031f2711eda 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -1554,8 +1554,8 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+ 
+         final AABB currentBox = this.getBoundingBox();
+ 
+-        final List<VoxelShape> potentialCollisionsVoxel = new ArrayList<>();
+-        final List<AABB> potentialCollisionsBB = new ArrayList<>();
++        final List<VoxelShape> potentialCollisionsVoxel = new ArrayList<>(4); // BetterMC - pre-size
++        final List<AABB> potentialCollisionsBB = new ArrayList<>(4); // BetterMC - pre-size
+ 
+         final AABB initialCollisionBox;
+         if (xZero & zZero) {
+@@ -1567,7 +1567,7 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+             initialCollisionBox = currentBox.expandTowards(movement);
+         }
+ 
+-        final List<AABB> entityAABBs = new ArrayList<>();
++        final List<AABB> entityAABBs = new ArrayList<>(4); // BetterMC - pre-size
+         ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getEntityHardCollisions(
+             this.level, (Entity)(Object)this, initialCollisionBox, entityAABBs, 0, null
+         );
+@@ -1597,7 +1597,7 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+             stepRetrievalBox = stepRetrievalBox.expandTowards(0.0, (double)-1.0E-5F, 0.0);
+         }
+ 
+-        final List<VoxelShape> stepVoxels = new ArrayList<>();
++        final List<VoxelShape> stepVoxels = new ArrayList<>(4); // BetterMC - pre-size
+         final List<AABB> stepAABBs = entityAABBs;
+ 
+         ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.getCollisionsForBlocksOrWorldBorder(

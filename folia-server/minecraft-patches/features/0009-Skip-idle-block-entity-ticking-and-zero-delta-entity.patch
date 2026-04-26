@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Admin <creeperdiamonds@pop-os.local>
+Date: Sat, 25 Apr 2026 20:50:08 +0300
+Subject: [PATCH] Skip idle block entity ticking and zero-delta entity movement
+
+BetterMC optimizations:
+- Skip furnace ticking when not lit, not cooling, and missing input or fuel
+- Skip brewing stand ticking when not brewing, no fuel, and no blaze powder
+- Skip entity move() when movement vector is zero (except pistons)
+
+diff --git a/net/minecraft/world/entity/Entity.java b/net/minecraft/world/entity/Entity.java
+index a298b9babb6b42ff31781808821acd28918d7cb7..df09c30d6ebb24f0716df76066b7af0408d4d52d 100644
+--- a/net/minecraft/world/entity/Entity.java
++++ b/net/minecraft/world/entity/Entity.java
+@@ -1128,6 +1128,11 @@ public abstract class Entity implements SyncedDataHolder, DebugValueSource, Name
+     // Paper end - detailed watchdog information
+ 
+     public void move(MoverType type, Vec3 movement) {
++        // BetterMC start - skip move when delta is zero
++        if (movement.x == 0.0 && movement.y == 0.0 && movement.z == 0.0 && type != MoverType.PISTON) {
++            return;
++        }
++        // BetterMC end - skip move when delta is zero
+         final Vec3 originalMovement = movement; // Paper - Expose pre-collision velocity
+         // Paper start - detailed watchdog information
+         ca.spottedleaf.moonrise.common.util.TickThread.ensureTickThread("Cannot move an entity off-main");
+diff --git a/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java b/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
+index c8bfa1eeb847d6d9972d2f6625cc1f60063713d4..9416d9b9f6ecf24cf5492b321e7e6dbac12f5902 100644
+--- a/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/AbstractFurnaceBlockEntity.java
+@@ -180,6 +180,11 @@ public abstract class AbstractFurnaceBlockEntity extends BaseContainerBlockEntit
+     }
+ 
+     public static void serverTick(ServerLevel level, BlockPos pos, BlockState state, AbstractFurnaceBlockEntity furnace) {
++        // BetterMC start - skip idle furnace ticking
++        if (!furnace.isLit() && furnace.cookingTimer == 0 && (furnace.items.get(0).isEmpty() || furnace.items.get(1).isEmpty())) {
++            return;
++        }
++        // BetterMC end - skip idle furnace ticking
+         boolean isLit = furnace.isLit();
+         boolean flag = false;
+         if (furnace.isLit()) {
+diff --git a/net/minecraft/world/level/block/entity/BrewingStandBlockEntity.java b/net/minecraft/world/level/block/entity/BrewingStandBlockEntity.java
+index 74577d6523db1cce6413317c016887f2a7bb9977..3f6f1383084c0a1ebd1e00fb72b9582e0b72f3e3 100644
+--- a/net/minecraft/world/level/block/entity/BrewingStandBlockEntity.java
++++ b/net/minecraft/world/level/block/entity/BrewingStandBlockEntity.java
+@@ -138,6 +138,11 @@ public class BrewingStandBlockEntity extends BaseContainerBlockEntity implements
+     }
+ 
+     public static void serverTick(Level level, BlockPos pos, BlockState state, BrewingStandBlockEntity blockEntity) {
++        // BetterMC start - skip idle brewing stand ticking
++        if (blockEntity.brewTime == 0 && blockEntity.fuel <= 0 && blockEntity.items.get(4).isEmpty()) {
++            return;
++        }
++        // BetterMC end - skip idle brewing stand ticking
+         ItemStack itemStack = blockEntity.items.get(4);
+         if (blockEntity.fuel <= 0 && itemStack.is(ItemTags.BREWING_FUEL)) {
+             // CraftBukkit start

@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Admin <creeperdiamonds@pop-os.local>
+Date: Sun, 26 Apr 2026 06:03:04 +0300
+Subject: [PATCH] Reduce allocations in explosion visibility and remove stream
+ usage
+
+BetterMC optimizations:
+- Add primitive double overload for clipsAnything to avoid Vec3 allocation per ray in getSeenFraction
+- Replace stream().filter().collect().forEach() with direct for-loop in ServerLevel.wakeUpAllPlayers
+
+diff --git a/net/minecraft/server/level/ServerLevel.java b/net/minecraft/server/level/ServerLevel.java
+index 3471200d54b938ef82f142efc2fcb096d72ec7b4..d02b7cccf29574e17562d4103842bfe3903da1e1 100644
+--- a/net/minecraft/server/level/ServerLevel.java
++++ b/net/minecraft/server/level/ServerLevel.java
+@@ -986,16 +986,19 @@ public class ServerLevel extends Level implements ServerEntityGetter, WorldGenLe
+     private void wakeUpAllPlayers() {
+         this.sleepStatus.removeAllSleepers();
+         // Folia start - region threading
+-        this.players.stream().filter(LivingEntity::isSleeping).collect(Collectors.toList()).forEach((ServerPlayer entityplayer) -> {
+-                    // Folia start - region threading
+-                    entityplayer.getBukkitEntity().taskScheduler.schedule((ServerPlayer player) -> {
+-                        if (player.level() != ServerLevel.this || !player.isSleeping()) {
+-                            return;
+-                        }
+-                        player.stopSleepInBed(false, false);
+-                    }, null, 1L);
++        // BetterMC start - avoid stream allocation
++        for (int i = 0, len = this.players.size(); i < len; i++) {
++            ServerPlayer entityplayer = this.players.get(i);
++            if (!entityplayer.isSleeping()) continue;
++            // Folia start - region threading
++            entityplayer.getBukkitEntity().taskScheduler.schedule((ServerPlayer player) -> {
++                if (player.level() != ServerLevel.this || !player.isSleeping()) {
++                    return;
+                 }
+-        );
++                player.stopSleepInBed(false, false);
++            }, null, 1L);
++        }
++        // BetterMC end - avoid stream allocation
+         // Folia end - region threading
+     }
+ 
+diff --git a/net/minecraft/world/level/ServerExplosion.java b/net/minecraft/world/level/ServerExplosion.java
+index 08a1be57e1057a9e961eeb8f59cd12e98ed52bab..022d6f8e6a0faa9c3fb94adf4e975ff4c2c30d6a 100644
+--- a/net/minecraft/world/level/ServerExplosion.java
++++ b/net/minecraft/world/level/ServerExplosion.java
+@@ -146,14 +146,23 @@ public class ServerExplosion implements Explosion {
+         return ret;
+     }
+ 
++    // BetterMC start - avoid Vec3 allocation in getSeenFraction hot loop
+     private boolean clipsAnything(final Vec3 from, final Vec3 to,
+                                   final ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.LazyEntityCollisionContext context,
+                                   final ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[] blockCache,
+                                   final BlockPos.MutableBlockPos currPos) {
++        return this.clipsAnything(from.x, from.y, from.z, to, context, blockCache, currPos);
++    }
++
++    private boolean clipsAnything(final double fromX, final double fromY, final double fromZ, final Vec3 to,
++                                  final ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.LazyEntityCollisionContext context,
++                                  final ca.spottedleaf.moonrise.patches.collisions.ExplosionBlockCache[] blockCache,
++                                  final BlockPos.MutableBlockPos currPos) {
++        // BetterMC end - avoid Vec3 allocation in getSeenFraction hot loop
+         // assume that context.delegated = false
+-        final double adjX = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON * (from.x - to.x);
+-        final double adjY = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON * (from.y - to.y);
+-        final double adjZ = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON * (from.z - to.z);
++        final double adjX = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON * (fromX - to.x);
++        final double adjY = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON * (fromY - to.y);
++        final double adjZ = ca.spottedleaf.moonrise.patches.collisions.CollisionUtil.COLLISION_EPSILON * (fromZ - to.z);
+ 
+         if (adjX == 0.0 && adjY == 0.0 && adjZ == 0.0) {
+             return false;
+@@ -162,9 +171,9 @@ public class ServerExplosion implements Explosion {
+         final double toXAdj = to.x - adjX;
+         final double toYAdj = to.y - adjY;
+         final double toZAdj = to.z - adjZ;
+-        final double fromXAdj = from.x + adjX;
+-        final double fromYAdj = from.y + adjY;
+-        final double fromZAdj = from.z + adjZ;
++        final double fromXAdj = fromX + adjX;
++        final double fromYAdj = fromY + adjY;
++        final double fromZAdj = fromZ + adjZ;
+ 
+         int currX = Mth.floor(fromXAdj);
+         int currY = Mth.floor(fromYAdj);
+@@ -225,7 +234,7 @@ public class ServerExplosion implements Explosion {
+                     }
+                 }
+ 
+-                if (!collision.isEmpty() && collision.clip(from, to, currPos) != null) {
++                if (!collision.isEmpty() && collision.clip(new Vec3(fromX, fromY, fromZ), to, currPos) != null) { // BetterMC - lazy Vec3 creation only when clipping
+                     return true;
+                 }
+             }
+@@ -289,15 +298,11 @@ public class ServerExplosion implements Explosion {
+                 for (double dz = 0.0; dz <= 1.0; dz += incZ) {
+                     ++totalRays;
+ 
+-                    final Vec3 from = new Vec3(
+-                            fromX,
+-                            fromY,
+-                            Math.fma(dz, diffZ, offZ)
+-                    );
+-
+-                    if (!this.clipsAnything(from, source, context, blockCache, blockPos)) {
++                    // BetterMC start - avoid Vec3 allocation per ray
++                    if (!this.clipsAnything(fromX, fromY, Math.fma(dz, diffZ, offZ), source, context, blockCache, blockPos)) {
+                         ++missedRays;
+                     }
++                    // BetterMC end - avoid Vec3 allocation per ray
+                 }
+             }
+         }
